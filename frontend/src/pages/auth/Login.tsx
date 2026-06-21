@@ -114,6 +114,13 @@ export default function LoginPage() {
 
   // ===== مزامنة مع الباكند بعد تسجيل الدخول بـ Supabase =====
   async function syncWithBackend(accessToken: string): Promise<AppUser | null> {
+    // لو مفيش backend URL حقيقي محدد → استخدم Supabase مباشرة
+    const apiUrl = import.meta.env.VITE_API_URL || ''
+    const hasRealBackend = apiUrl.startsWith('http') && !apiUrl.includes('localhost')
+    if (!hasRealBackend) {
+      return buildUserFromSupabase(accessToken)
+    }
+
     try {
       const res = await fetch(`${API}/auth/sync-email-user`, {
         method: 'POST',
@@ -122,7 +129,6 @@ export default function LoginPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        // لو الباكند أرجع خطأ → جرب Supabase fallback
         const fallback = await buildUserFromSupabase(accessToken)
         if (fallback) return fallback
         toast.error(data.error || 'فشل مزامنة الحساب')
@@ -147,7 +153,6 @@ export default function LoginPage() {
       login(appUser, data.token)
       return appUser
     } catch {
-      // الباكند مش موجود أو timeout → استخدم Supabase مباشرة
       const fallback = await buildUserFromSupabase(accessToken)
       if (fallback) return fallback
       toast.error('مشكلة في الاتصال، جرب تاني')
@@ -299,11 +304,14 @@ export default function LoginPage() {
 
   // ===== تأكيد الإيميل بالإيميل فقط (للدخول بعد التسجيل) =====
   async function confirmByEmail(emailAddr: string): Promise<boolean> {
+    const apiUrl = import.meta.env.VITE_API_URL || ''
+    if (!apiUrl.startsWith('http') || apiUrl.includes('localhost')) return false
     try {
       const res = await fetch(`${API}/auth/confirm-by-email`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailAddr }),
+        signal: AbortSignal.timeout(5000),
       })
       return res.ok
     } catch {
@@ -314,16 +322,24 @@ export default function LoginPage() {
   // ===== تأكيد الإيميل تلقائياً + تسجيل دخول مباشر =====
   async function autoConfirmAndLogin(userId: string, emailAddr: string, pass: string) {
     try {
-      // خطوة 1: تأكيد الإيميل عبر الباكند
-      const confirmRes = await fetch(`${API}/auth/auto-confirm`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      })
-      if (!confirmRes.ok) {
-        const err = await confirmRes.json() as { error?: string }
-        console.warn('[auto-confirm] failed:', err.error)
-        // حتى لو فشل التأكيد، نحاول الدخول
+      // خطوة 1: تأكيد الإيميل عبر الباكند (لو موجود)
+      const apiUrl = import.meta.env.VITE_API_URL || ''
+      const hasRealBackend = apiUrl.startsWith('http') && !apiUrl.includes('localhost')
+      if (hasRealBackend) {
+        try {
+          const confirmRes = await fetch(`${API}/auth/auto-confirm`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId }),
+            signal: AbortSignal.timeout(5000),
+          })
+          if (!confirmRes.ok) {
+            const err = await confirmRes.json() as { error?: string }
+            console.warn('[auto-confirm] failed:', err.error)
+          }
+        } catch {
+          console.warn('[auto-confirm] backend unavailable, skipping')
+        }
       }
 
       // خطوة 2: تسجيل الدخول مباشرة
@@ -481,6 +497,12 @@ export default function LoginPage() {
       toast.error('رقم التليفون غلط — مثال: 01012345678')
       return
     }
+    const apiUrl = import.meta.env.VITE_API_URL || ''
+    const hasRealBackend = apiUrl.startsWith('http') && !apiUrl.includes('localhost')
+    if (!hasRealBackend) {
+      toast.error('تسجيل الدخول برقم التليفون يحتاج الـ backend — استخدم الإيميل')
+      return
+    }
     if (!checkRateLimit(`phone-otp:${cleaned}`, 3)) {
       toast.error('حاولت كتير — انتظر دقيقة وجرب تاني')
       return
@@ -491,6 +513,7 @@ export default function LoginPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: cleaned, purpose: 'login' }),
+        signal: AbortSignal.timeout(8000),
       })
       const data = await res.json()
       if (!res.ok) {
