@@ -83,15 +83,48 @@ export default function LoginPage() {
 
   if (isLoggedIn) return null
 
+  // ===== Fallback: بناء يوزر من Supabase مباشرة لو الباكند مش موجود =====
+  async function buildUserFromSupabase(accessToken: string): Promise<AppUser | null> {
+    try {
+      const { data: { user: sbUser } } = await supabase.auth.getUser()
+      if (!sbUser) return null
+      const meta = sbUser.user_metadata || {}
+      const rawRole = (meta.role || 'CLIENT') as string
+      const roleMap: Record<string, AppUser['role']> = {
+        CLIENT: 'client', COURIER: 'courier', ADMIN: 'admin',
+      }
+      const appUser: AppUser = {
+        id: sbUser.id,
+        name: meta.name || meta.full_name || sbUser.email?.split('@')[0] || 'مستخدم',
+        phone: meta.phone || '',
+        email: sbUser.email || null,
+        role: roleMap[rawRole] || 'client',
+        avatar: null,
+        address: meta.address || null,
+        onboarded: true,
+        courierStatus: null,
+        courierId: null,
+      }
+      login(appUser, accessToken)
+      return appUser
+    } catch {
+      return null
+    }
+  }
+
   // ===== مزامنة مع الباكند بعد تسجيل الدخول بـ Supabase =====
   async function syncWithBackend(accessToken: string): Promise<AppUser | null> {
     try {
       const res = await fetch(`${API}/auth/sync-email-user`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(8000),
       })
       const data = await res.json()
       if (!res.ok) {
+        // لو الباكند أرجع خطأ → جرب Supabase fallback
+        const fallback = await buildUserFromSupabase(accessToken)
+        if (fallback) return fallback
         toast.error(data.error || 'فشل مزامنة الحساب')
         return null
       }
@@ -114,6 +147,9 @@ export default function LoginPage() {
       login(appUser, data.token)
       return appUser
     } catch {
+      // الباكند مش موجود أو timeout → استخدم Supabase مباشرة
+      const fallback = await buildUserFromSupabase(accessToken)
+      if (fallback) return fallback
       toast.error('مشكلة في الاتصال، جرب تاني')
       return null
     }
