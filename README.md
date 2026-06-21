@@ -149,3 +149,4 @@ npx prisma migrate deploy
 ## 🔐 ملاحظة مهمة
 
 **لا ترفع ملف `.env` على GitHub أبداً** — الـ `.gitignore` بيمنع ذلك تلقائياً.
+"# ll" 
