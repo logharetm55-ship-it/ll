@@ -1,7 +1,4 @@
 {
-  "buildCommand": "npm run build:ci --workspace=frontend",
-  "outputDirectory": "frontend/dist",
-  "framework": null,
   "rewrites": [
     {
       "source": "/(.*)",

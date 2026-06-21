@@ -80,7 +80,8 @@ git push origin main
 
 **2. اربط المشروع بـ [Vercel](https://vercel.com)**
 - اختار الـ Repository من GitHub
-- **لا تغير أي إعداد في Framework/Root Directory** — الـ `vercel.json` بيضبط كل شيء تلقائياً
+- **⚠️ مهم جداً**: في خطوة "Configure Project" غيّر **Root Directory** من `.` إلى **`frontend`**
+- Framework Preset: سيتم اكتشافه تلقائياً كـ Vite
 
 **3. أضف Environment Variables في Vercel Dashboard**
 
@@ -94,6 +95,10 @@ git push origin main
 | `VITE_API_URL` | `https://your-worker.workers.dev` | بعد نشر الـ backend |
 
 **4. اضغط Deploy** ✅
+
+> **ليه Root Directory = `frontend`؟**
+> المشروع monorepo فيه frontend + backend. Vercel بيرفع الـ frontend فقط.
+> لو اتركت الـ Root Directory على `.` هيحاول يثبّت الـ backend كمان وهيفشل.
 
 ---
 
