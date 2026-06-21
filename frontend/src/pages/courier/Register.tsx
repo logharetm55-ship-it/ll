@@ -95,25 +95,38 @@ export default function CourierRegister() {
 
     setSubmitting(true)
     try {
-      const formData = new FormData()
-      formData.append('front', frontFile)
-      formData.append('back', backFile)
-
-      const uploadRes = await fetch('/api/upload/id', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      })
+      // Convert files to base64 for upload
+      const toBase64 = (file: File): Promise<string> =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = reject
+          reader.readAsDataURL(file)
+        })
 
       let frontUrl = frontPreview || ''
       let backUrl = backPreview || ''
 
-      if (uploadRes.ok) {
-        const uploadData = await uploadRes.json()
-        if (uploadData.keys?.front) frontUrl = `/api/upload/view?key=${encodeURIComponent(uploadData.keys.front)}`
-        if (uploadData.keys?.back) backUrl = `/api/upload/view?key=${encodeURIComponent(uploadData.keys.back)}`
+      try {
+        const [frontB64, backB64] = await Promise.all([toBase64(frontFile), toBase64(backFile)])
+
+        const [frontRes, backRes] = await Promise.all([
+          fetch('/api/upload/id', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ fileName: frontFile.name, fileData: frontB64, fileType: frontFile.type, side: 'front' }),
+          }),
+          fetch('/api/upload/id', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ fileName: backFile.name, fileData: backB64, fileType: backFile.type, side: 'back' }),
+          }),
+        ])
+
+        if (frontRes.ok) { const d = await frontRes.json(); if (d.url) frontUrl = d.url }
+        if (backRes.ok) { const d = await backRes.json(); if (d.url) backUrl = d.url }
         toast.success('✅ تم رفع الصور بنجاح!')
-      } else {
+      } catch {
         toast('⚠️ تم حفظ الصور محلياً — سيتم المراجعة', { icon: 'ℹ️' })
       }
 

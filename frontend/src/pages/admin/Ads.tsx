@@ -138,13 +138,19 @@ export default function AdminAds() {
 
     setImageUploading(true)
     try {
-      const formData = new FormData()
-      formData.append('image', file)
+      const toBase64 = (f: File): Promise<string> =>
+        new Promise((resolve, reject) => {
+          const r = new FileReader()
+          r.onload = () => resolve(r.result as string)
+          r.onerror = reject
+          r.readAsDataURL(f)
+        })
+      const fileData = await toBase64(file)
 
       const res = await fetch('/api/upload/product', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ fileName: file.name, fileData, fileType: file.type }),
       })
 
       const data = await res.json()
